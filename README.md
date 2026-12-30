@@ -18,10 +18,10 @@
 
 ## :memo: Executive Summary
 
-**KEDA Event-Driven Autoscaling** delivers an enterprise-grade Kubernetes scaling architecture driven by real-time queue depth, stream lag, and message broker volume. By integrating Kubernetes Event-driven Autoscaling (KEDA) with AWS SQS, Redis, and cloud-native message brokers, this repository achieves genuine **Scale-to-Zero** capability, eliminating idle infrastructure overhead while providing instantaneous burst capacity up to 50+ concurrent replicas.
+**KEDA Event-Driven Autoscaling** provides Kubernetes scaling manifests driven by queue depth and message volume. By integrating KEDA with AWS SQS and Redis, these manifests configure **scale-to-zero** (`minReplicaCount: 0`) worker deployments and batch `ScaledJob` resources.
 
 Key operational outcomes:
-- **True Scale-to-Zero FinOps Savings:** Scales application deployments to 0 replicas when queues are idle, reducing cloud compute costs by up to 70%.
+- **Scale-to-Zero Configuration:** Scales application deployments to 0 replicas when queues are idle to avoid running idle worker pods.
 - **Sub-Second Reactive Elasticity:** Instantly spins up consumers upon arrival of the first message without waiting for CPU or memory threshold breaches.
 - **Run-to-Completion Batch Processing:** Leverages `ScaledJob` resources to orchestrate isolated, high-compute one-shot batch tasks to full completion.
 - **Zero-Secret Identity Integration:** Authenticates against AWS services using AWS EKS Pod Identity / IAM Roles for Service Accounts (IRSA) without static credentials.
@@ -82,15 +82,17 @@ The following diagram outlines the event-driven scaling pipeline from message in
 |   `-- images/
 |       |-- architecture-white.jpg   # High-resolution architectural overview
 |       `-- architecture.svg         # Detailed vector topology blueprint
-|-- scripts/
-|   `-- healthcheck.sh               # Health check verification script
 |-- tests/
-|   `-- test_validation.py           # Integrity test suite
-|-- consumer-deployment.yaml         # Resilient worker deployment scaled by KEDA
+|   `-- test_validation.py           # YAML and cross-reference validation suite
+|-- consumer-deployment.yaml         # SQS worker deployment scaled by KEDA
+|-- redis-consumer-deployment.yaml   # Redis worker deployment scaled by KEDA
+|-- redis-secret.example.yaml        # Example Secret for Redis TriggerAuthentication
 |-- scaledjob-sqs.yaml               # Event-driven batch processing ScaledJob
-|-- scaledobject-redis.yaml          # Advanced ScaledObject for Redis List triggers
-|-- scaledobject-sqs.yaml            # Advanced ScaledObject for AWS SQS triggers
+|-- scaledobject-redis.yaml          # ScaledObject for Redis List triggers
+|-- scaledobject-sqs.yaml            # ScaledObject for AWS SQS triggers
+|-- serviceaccount.yaml              # ServiceAccount with IRSA annotation placeholder
 |-- trigger-auth.yaml                # TriggerAuthentication for AWS IRSA and Secrets
+|-- worker.py                        # Minimal sample worker entrypoint
 |-- .gitattributes                   # GitHub Linguist language overrides
 |-- LICENSE                          # MIT License
 |-- Makefile                         # Automation lifecycle targets
@@ -125,18 +127,21 @@ helm repo update
 helm upgrade --install keda kedacore/keda --namespace keda --create-namespace
 ```
 
-### 2. Deploy Trigger Authentication
-Establish secure authentication credentials for AWS and Redis:
+### 2. Deploy ServiceAccount, Secret, and Trigger Authentication
+Update the IRSA role ARN in `serviceaccount.yaml` and replace the placeholder password in `redis-secret.example.yaml` (never commit real secrets), then apply:
 
 ```bash
+kubectl apply -f serviceaccount.yaml
+kubectl apply -f redis-secret.example.yaml
 kubectl apply -f trigger-auth.yaml
 ```
 
 ### 3. Deploy Consumer Workloads
-Deploy the baseline target consumer deployment (initialized at 0 replicas):
+Deploy the baseline target consumer deployments (initialized at 0 replicas):
 
 ```bash
 kubectl apply -f consumer-deployment.yaml
+kubectl apply -f redis-consumer-deployment.yaml
 ```
 
 ### 4. Deploy KEDA ScaledObjects & ScaledJobs
